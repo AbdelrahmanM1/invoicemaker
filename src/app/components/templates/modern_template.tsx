@@ -7,6 +7,7 @@ export interface InvoiceItem {
   description: string;
   quantity: number;
   unitPrice: number;
+  taxRate: number;
 }
 
 export interface InvoiceData {
@@ -15,16 +16,22 @@ export interface InvoiceData {
   companyAddress: string;
   companyEmail: string;
   companyPhone: string;
-  totalAmount: number;
+
   customerName?: string;
   customerEmail?: string;
   customerPhone?: string;
   customerAddress?: string;
+
   invoiceDate: string;
   dueDate: string;
   items: InvoiceItem[];
   currency: string;
   notes?: string;
+
+  taxRate?: number; 
+  subtotal?: number;
+  taxAmount?: number;
+  totalAmount: number;
 }
 
 const ModernTemplate = forwardRef<HTMLDivElement, InvoiceData>(({
@@ -38,12 +45,22 @@ const ModernTemplate = forwardRef<HTMLDivElement, InvoiceData>(({
   customerPhone,
   customerAddress,
   invoiceDate,
-  totalAmount,
   dueDate,
   items,
   currency,
   notes,
 }, ref) => {
+
+  // Calculate totals considering individual item tax rates
+  const calculateItemTotal = (item: InvoiceItem) => {
+    const subtotal = item.quantity * item.unitPrice;
+    const taxAmount = (subtotal * item.taxRate) / 100;
+    return subtotal + taxAmount;
+  };
+
+  const subtotal = items.reduce((acc, item) => acc + (item.quantity * item.unitPrice), 0);
+  const totalTax = items.reduce((acc, item) => acc + ((item.quantity * item.unitPrice * item.taxRate) / 100), 0);
+  const totalAmount = subtotal + totalTax;
 
   return (
     <div
@@ -84,25 +101,37 @@ const ModernTemplate = forwardRef<HTMLDivElement, InvoiceData>(({
             <th className="p-2 text-left border-b">Item</th>
             <th className="p-2 text-right border-b">Qty</th>
             <th className="p-2 text-right border-b">Unit Price</th>
+            <th className="p-2 text-right border-b">Tax Rate</th>
+            <th className="p-2 text-right border-b">Tax Amount</th>
             <th className="p-2 text-right border-b">Total</th>
           </tr>
         </thead>
         <tbody>
-          {items.map(({ id, description, quantity, unitPrice }) => (
-            <tr key={id} className="border-b">
-              <td className="p-2">{description}</td>
-              <td className="p-2 text-right">{quantity}</td>
-              <td className="p-2 text-right">{currency} {unitPrice.toFixed(2)}</td>
-              <td className="p-2 text-right">{currency} {(quantity * unitPrice).toFixed(2)}</td>
-            </tr>
-          ))}
+          {items.map((item) => {
+            const itemSubtotal = item.quantity * item.unitPrice;
+            const itemTax = (itemSubtotal * item.taxRate) / 100;
+            const itemTotal = calculateItemTotal(item);
+            
+            return (
+              <tr key={item.id} className="border-b">
+                <td className="p-2">{item.description}</td>
+                <td className="p-2 text-right">{item.quantity}</td>
+                <td className="p-2 text-right">{currency} {item.unitPrice.toFixed(2)}</td>
+                <td className="p-2 text-right">{item.taxRate}%</td>
+                <td className="p-2 text-right">{currency} {itemTax.toFixed(2)}</td>
+                <td className="p-2 text-right">{currency} {itemTotal.toFixed(2)}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
 
-      {/* Total */}
+      {/* Totals */}
       <div className="flex justify-end mb-8">
-        <div className="text-right">
-          <p className="text-lg font-bold">Total: {currency} {totalAmount}</p>
+        <div className="text-right space-y-1">
+          <p>Subtotal: <span className="font-medium">{currency} {subtotal.toFixed(2)}</span></p>
+          <p>Total Tax: <span className="font-medium">{currency} {totalTax.toFixed(2)}</span></p>
+          <p className="text-lg font-bold">Total: {currency} {totalAmount.toFixed(2)}</p>
         </div>
       </div>
 

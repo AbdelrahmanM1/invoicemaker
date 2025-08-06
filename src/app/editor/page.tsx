@@ -7,7 +7,32 @@ import ClassicTemplate from '../components/templates/classic_template';
 import MinimalTemplate from '../components/templates/minimal_template';
 import ModernTemplate from '../components/templates/modern_template';
 import { useReactToPrint } from 'react-to-print';
-import type { InvoiceData, InvoiceItem } from '../types/invoices.ts';
+
+export interface InvoiceItem {
+  id: string;
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  taxRate: number; // Tax rate per item
+}
+
+export interface InvoiceData {
+  invoiceNumber: string;
+  companyName: string;
+  companyAddress: string;
+  companyEmail: string;
+  companyPhone: string;
+  customerName?: string;
+  customerEmail?: string;
+  customerPhone?: string;
+  customerAddress?: string;
+  invoiceDate: string;
+  dueDate: string;
+  items: InvoiceItem[];
+  currency: string;
+  notes?: string;
+  taxRate?: number;
+}
 
 export default function EditorPage() {
   const [templateId, setTemplateId] = useState<string | null>(null);
@@ -25,17 +50,24 @@ export default function EditorPage() {
     invoiceDate: '2025-07-30',
     dueDate: '2025-08-15',
     items: [
-      { id: '1', description: 'Website Design', quantity: 1, unitPrice: 1500 },
-      { id: '2', description: 'Hosting (1 year)', quantity: 1, unitPrice: 120 },
+      { id: '1', description: 'Website Design', quantity: 1, unitPrice: 1500, taxRate: 10 },
+      { id: '2', description: 'Hosting (1 year)', quantity: 1, unitPrice: 120, taxRate: 5 },
     ],
     currency: 'USD',
     notes: 'Payment is due within 15 days.',
+    taxRate: 0,
   });
 
-  const totalAmount = formData.items.reduce(
+  // Calculate totals considering individual item tax rates
+  const subtotal = formData.items.reduce(
     (sum, item) => sum + item.quantity * item.unitPrice,
     0
   );
+  const totalTax = formData.items.reduce(
+    (sum, item) => sum + ((item.quantity * item.unitPrice * item.taxRate) / 100),
+    0
+  );
+  const totalAmount = subtotal + totalTax;
 
   useEffect(() => {
     const selected = localStorage.getItem('selectedTemplate');
@@ -50,8 +82,8 @@ export default function EditorPage() {
     const updatedItems = [...formData.items];
     const item = { ...updatedItems[index] };
 
-    if (field === 'quantity' || field === 'unitPrice') {
-      item[field] = parseFloat(value as string);
+    if (field === 'quantity' || field === 'unitPrice' || field === 'taxRate') {
+      item[field] = parseFloat(value as string) || 0;
     } else {
       item[field] = value as string;
     }
@@ -65,7 +97,7 @@ export default function EditorPage() {
       ...formData,
       items: [
         ...formData.items,
-        { id: Date.now().toString(), description: '', quantity: 1, unitPrice: 0 },
+        { id: Date.now().toString(), description: '', quantity: 1, unitPrice: 0, taxRate: 0 },
       ],
     });
   };
@@ -83,31 +115,32 @@ export default function EditorPage() {
   });
 
   const renderTemplate = () => {
+    const templateProps = {
+      ...formData,
+      subtotal,
+      taxAmount: totalTax,
+      totalAmount,
+    };
+
     switch (templateId) {
       case 'classic':
         return (
           <ClassicTemplate
-            {...formData}
-            items={formData.items}
-            totalAmount={totalAmount}
+            {...templateProps}
             ref={componentRef}
           />
         );
       case 'minimal':
         return(
           <MinimalTemplate
-            {...formData}
-            items={formData.items}
-            totalAmount={totalAmount}
+            {...templateProps}
             ref={componentRef}
           />
         );
       case 'modern':
         return(
           <ModernTemplate
-            {...formData}
-            items={formData.items}
-            totalAmount={totalAmount}
+            {...templateProps}
             ref={componentRef}
           />
         )
@@ -431,11 +464,13 @@ export default function EditorPage() {
                               />
                             </div>
                             
-                            <div className="grid grid-cols-2 gap-3">
+                            <div className="grid grid-cols-3 gap-3">
                               <div>
                                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Quantity</label>
                                 <input
                                   type="number"
+                                  min="0"
+                                  step="1"
                                   className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all duration-200 text-slate-800 dark:text-white text-sm"
                                   placeholder="1"
                                   value={item.quantity}
@@ -450,6 +485,7 @@ export default function EditorPage() {
                                 <input
                                   type="number"
                                   step="0.01"
+                                  min="0"
                                   className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all duration-200 text-slate-800 dark:text-white text-sm"
                                   placeholder="0.00"
                                   value={item.unitPrice}
@@ -458,11 +494,31 @@ export default function EditorPage() {
                                   }
                                 />
                               </div>
+
+                              <div>
+                                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Tax Rate (%)</label>
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  min="0"
+                                  max="100"
+                                  className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all duration-200 text-slate-800 dark:text-white text-sm"
+                                  placeholder="0"
+                                  value={item.taxRate}
+                                  onChange={(e) =>
+                                    handleItemChange(index, 'taxRate', e.target.value)
+                                  }
+                                />
+                              </div>
                             </div>
                             
                             <div className="text-right">
+                              <div className="text-xs text-slate-600 dark:text-slate-400 mb-1">
+                                Subtotal: {formData.currency} {(item.quantity * item.unitPrice).toFixed(2)} | 
+                                Tax: {formData.currency} {((item.quantity * item.unitPrice * item.taxRate) / 100).toFixed(2)}
+                              </div>
                               <span className="text-sm font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 px-3 py-1 rounded-full">
-                                Total: {formData.currency} {(item.quantity * item.unitPrice).toFixed(2)}
+                                Total: {formData.currency} {(item.quantity * item.unitPrice + ((item.quantity * item.unitPrice * item.taxRate) / 100)).toFixed(2)}
                               </span>
                             </div>
                           </div>
@@ -485,11 +541,24 @@ export default function EditorPage() {
                     />
                   </div>
 
-                  {/* Total */}
+                  {/* Totals Summary */}
                   <div className="bg-gradient-to-r from-indigo-500 to-purple-600 rounded-xl p-6 text-white">
-                    <div className="flex justify-between items-center">
-                      <span className="text-lg font-medium">Total Amount</span>
-                      <span className="text-2xl font-bold">{formData.currency} {totalAmount.toFixed(2)}</span>
+                    <h4 className="text-lg font-semibold mb-4">Invoice Summary</h4>
+                    <div className="space-y-2 text-sm">
+                      <div className="flex justify-between">
+                        <span>Subtotal:</span>
+                        <span>{formData.currency} {subtotal.toFixed(2)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Total Tax:</span>
+                        <span>{formData.currency} {totalTax.toFixed(2)}</span>
+                      </div>
+                      <div className="border-t border-white/20 pt-2">
+                        <div className="flex justify-between items-center">
+                          <span className="text-lg font-medium">Total Amount:</span>
+                          <span className="text-2xl font-bold">{formData.currency} {totalAmount.toFixed(2)}</span>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -508,15 +577,39 @@ export default function EditorPage() {
                       </div>
                       Live Preview
                     </h2>
-                    <button
-                      onClick={handlePrint}
-                      className="inline-flex items-center px-6 py-3 bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-medium rounded-xl hover:from-emerald-600 hover:to-teal-700 transition-all duration-200 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5"
-                    >
-                      <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
-                      </svg>
-                      Export PDF
-                    </button>
+                    <div className="flex space-x-3">
+                      <button
+                        onClick={() => {
+                          const newTemplate = templateId === 'classic' ? 'modern' : templateId === 'modern' ? 'minimal' : 'classic';
+                          setTemplateId(newTemplate);
+                          localStorage.setItem('selectedTemplate', newTemplate);
+                        }}
+                        className="inline-flex items-center px-4 py-2 bg-gradient-to-r from-blue-500 to-indigo-600 text-white font-medium rounded-lg hover:from-blue-600 hover:to-indigo-700 transition-all duration-200 shadow-md hover:shadow-lg transform hover:-translate-y-0.5"
+                      >
+                        <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                        </svg>
+                        Switch Template
+                      </button>
+                      <button
+                        onClick={handlePrint}
+                        className="inline-flex items-center px-6 py-2 bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-medium rounded-lg hover:from-emerald-600 hover:to-teal-700 transition-all duration-200 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5"
+                      >
+                        <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                        </svg>
+                        Export PDF
+                      </button>
+                    </div>
+                  </div>
+                  
+                  <div className="mt-4">
+                    <div className="flex items-center space-x-2">
+                      <span className="text-sm text-slate-600 dark:text-slate-400">Current Template:</span>
+                      <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200 capitalize">
+                        {templateId}
+                      </span>
+                    </div>
                   </div>
                 </div>
                 

@@ -1,4 +1,5 @@
 'use client';
+
 import React, { forwardRef } from 'react';
 
 type InvoiceItem = {
@@ -6,6 +7,7 @@ type InvoiceItem = {
   description: string;
   quantity: number;
   unitPrice: number;
+  taxRate: number;
 };
 
 type ClassicTemplateProps = {
@@ -14,16 +16,20 @@ type ClassicTemplateProps = {
   companyAddress: string;
   companyEmail: string;
   companyPhone: string;
+
   customerName?: string;
   customerEmail?: string;
   customerPhone?: string;
   customerAddress?: string;
+
   invoiceDate: string;
   dueDate: string;
   items: InvoiceItem[];
-  totalAmount: number;
   currency: string;
   notes?: string;
+
+  taxRate?: number;    
+  totalAmount?: number; 
 };
 
 const ClassicTemplate = forwardRef<HTMLDivElement, ClassicTemplateProps>(({
@@ -39,10 +45,15 @@ const ClassicTemplate = forwardRef<HTMLDivElement, ClassicTemplateProps>(({
   invoiceDate,
   dueDate,
   items,
-  totalAmount,
   currency,
-  notes
+  notes,
 }, ref) => {
+
+  // Calculate totals considering individual item tax rates
+  const subtotal = items.reduce((sum, item) => sum + (item.quantity * item.unitPrice), 0);
+  const totalTax = items.reduce((sum, item) => sum + ((item.quantity * item.unitPrice * item.taxRate) / 100), 0);
+  const totalAmount = subtotal + totalTax;
+
   return (
     <div ref={ref} className="p-8 bg-white text-gray-800 font-sans rounded-md shadow max-w-4xl mx-auto">
       {/* Header */}
@@ -84,20 +95,28 @@ const ClassicTemplate = forwardRef<HTMLDivElement, ClassicTemplateProps>(({
             <th className="border px-4 py-2">Description</th>
             <th className="border px-4 py-2">Quantity</th>
             <th className="border px-4 py-2">Unit Price</th>
+            <th className="border px-4 py-2">Tax Rate</th>
+            <th className="border px-4 py-2">Tax Amount</th>
             <th className="border px-4 py-2">Total</th>
           </tr>
         </thead>
         <tbody>
-          {items.map((item) => (
-            <tr key={item.id}>
-              <td className="border px-4 py-2">{item.description}</td>
-              <td className="border px-4 py-2">{item.quantity}</td>
-              <td className="border px-4 py-2">{item.unitPrice.toFixed(2)} {currency}</td>
-              <td className="border px-4 py-2">
-                {(item.quantity * item.unitPrice).toFixed(2)} {currency}
-              </td>
-            </tr>
-          ))}
+          {items.map((item) => {
+            const itemSubtotal = item.quantity * item.unitPrice;
+            const itemTax = (itemSubtotal * item.taxRate) / 100;
+            const itemTotal = itemSubtotal + itemTax;
+            
+            return (
+              <tr key={item.id}>
+                <td className="border px-4 py-2">{item.description}</td>
+                <td className="border px-4 py-2">{item.quantity}</td>
+                <td className="border px-4 py-2">{item.unitPrice.toFixed(2)} {currency}</td>
+                <td className="border px-4 py-2">{item.taxRate}%</td>
+                <td className="border px-4 py-2">{itemTax.toFixed(2)} {currency}</td>
+                <td className="border px-4 py-2">{itemTotal.toFixed(2)} {currency}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
 
@@ -109,9 +128,11 @@ const ClassicTemplate = forwardRef<HTMLDivElement, ClassicTemplateProps>(({
         </section>
       )}
 
-      {/* Total */}
-      <footer className="text-right mt-6">
-        <h2 className="text-xl font-bold">Total: {totalAmount.toFixed(2)} {currency}</h2>
+      {/* Totals */}
+      <footer className="text-right mt-6 text-sm space-y-1">
+        <p>Subtotal: <span className="font-medium">{subtotal.toFixed(2)} {currency}</span></p>
+        <p>Total Tax: <span className="font-medium">{totalTax.toFixed(2)} {currency}</span></p>
+        <h2 className="text-xl font-bold mt-2">Total: {totalAmount.toFixed(2)} {currency}</h2>
       </footer>
     </div>
   );
